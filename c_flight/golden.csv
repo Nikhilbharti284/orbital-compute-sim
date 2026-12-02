@@ -1,0 +1,24 @@
+nominal,0,1,0,0,0,0,0
+corrected upset,0,2,1,0,0,0,0
+hot and guarded,0,3,4,0,0,1,0
+throttle,0,3,3,0,0,1,0
+SAA,0,4,4,0,0,1,0
+reset one,0,5,4,1,1,1,1
+reset pending idempotent,0,5,4,1,1,1,1
+reset ack,0,0,4,0,1,1,0
+reset two,0,5,4,1,2,1,1
+reset two timeout escalates,0,7,4,2,2,1,0
+rail trip,0,6,4,2,2,1,0
+rearm blocked by hb lost,0,6,4,2,2,1,0
+rearm blocked by missing ready,0,6,4,2,2,1,0
+authorized release seq 1,0,0,4,0,0,0,0
+85 C inclusive,0,7,4,2,0,0,0
+held rearm seq 1 blocked,0,7,4,2,0,0,0
+fresh rearm seq 2,0,0,4,0,0,0,0
+one corrupt copy,0,1,0,0,0,0,0
+no quorum,1,7,4,2,2,1,0
+fresh rearm seq 3,0,0,4,0,0,0,0
+pcm healthy lookahead,0,1,2,0,0,0,0
+pcm depleted lookahead,0,1,2,0,0,0,0
+low battery defer,0,1,4,0,0,0,0
+wire,010100180000000100000001000003840000000ef89c7b87

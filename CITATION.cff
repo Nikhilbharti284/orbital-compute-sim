@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use OrbitalCompute-Sim or libotr_sched in your research, please cite it as below."
+title: "OrbitalCompute-Sim & libotr_sched: CPU-Only Orbital Thermo-Radiation AI Compute Benchmark and Bounded C99 Scheduler Prototype"
+version: "1.1.0"
+date-released: "2026-12-02"
+license: "MIT"
+authors:
+  - family-names: "Bharti"
+    given-names: "Nikhil"
+    orcid: "https://orcid.org/0009-0006-3130-9141"
+    email: "nikhilbharti594@gmail.com"
+repository-code: "https://github.com/Nikhilbharti284/orbital-compute-sim"
+keywords:
+  - orbital data centers
+  - spacecraft thermal control
+  - radiation-tolerant AI
+  - ABFT
+  - C99 scheduler prototype
