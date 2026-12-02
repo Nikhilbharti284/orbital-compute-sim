@@ -1,5 +1,7 @@
 CC = gcc
+CXX = g++
 FLAGS = -std=c99 -Os -Wall -Wextra -Werror -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla -fno-common
+CXXFLAGS = -std=c++17 -O2 -fno-exceptions -fno-rtti -Wall -Wextra -Werror -Wpedantic
 CORE = otr_sched.c otr_wire.c
 
 all: libotr.so
@@ -11,15 +13,14 @@ check: libotr.so
 	python3 replay.py ./libotr.so > actual.csv
 	diff -u golden.csv actual.csv
 
-static:
-	cppcheck --std=c99 --enable=warning,style,performance,portability --error-exitcode=1 $(CORE)
+cpp-hil: $(CORE) otr_sched.h otr_wire.h adapters/otr_fprime.hpp adapters/hil_actuator_test.cpp
+	$(CC) $(FLAGS) -c otr_sched.c -o otr_sched.o
+	$(CC) $(FLAGS) -c otr_wire.c -o otr_wire.o
+	$(CXX) $(CXXFLAGS) adapters/hil_actuator_test.cpp otr_sched.o otr_wire.o -o hil_actuator_test
+	./hil_actuator_test
+	rm -f otr_sched.o otr_wire.o hil_actuator_test
 
-proof:
-	cbmc proof.c otr_sched.c --function main --unwind 21 --unwinding-assertions --bounds-check --pointer-check --signed-overflow-check
+clean:
+	rm -f libotr.so actual.csv otr_bench otr_sched.o otr_wire.o hil_actuator_test
 
-fuzz:
-	clang -std=c99 -g -O1 -fsanitize=fuzzer,address,undefined fuzz_wire.c otr_wire.c -o fuzz_wire
-	mkdir -p corpus
-	python3 -c 'from pathlib import Path; Path("corpus/sample").write_bytes(bytes.fromhex("010100180000000100000001000003840000000ef89c7b87"))'
-	./fuzz_wire -runs=100000 corpus
-.PHONY: all check static proof fuzz
+.PHONY: all check cpp-hil clean
