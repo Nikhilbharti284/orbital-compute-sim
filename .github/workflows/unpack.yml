@@ -1,0 +1,30 @@
+name: Unpack & Verify Repo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack ZIP into repo root
+        if: hashFiles('orbital-compute-sim-v1.1.0.zip') != ''
+        run: |
+          unzip -o orbital-compute-sim-v1.1.0.zip -d /tmp/unpacked
+          cp -r /tmp/unpacked/orbital-compute-sim/. .
+          rm -f orbital-compute-sim-v1.1.0.zip
+          git config user.name "Nikhilbharti284"
+          git config user.email "nikhilbharti594@gmail.com"
+          git add -A
+          git commit -m "feat: unpack orbital-compute-sim v1.1.0 release"
+          git push
+      - name: Build C99 & Run Verification Tests
+        run: |
+          make -C c_flight all check
+          pip install numpy matplotlib pytest
+          PYTHONPATH=src pytest -v
