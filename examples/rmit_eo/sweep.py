@@ -1,7 +1,6 @@
 """Compare civilian EO scheduler constraints across a bounded what-if grid."""
 import argparse
 from collections import Counter
-import copy
 import hashlib
 from itertools import product
 import json
@@ -24,6 +23,18 @@ def _check_axis(values, lo, hi, name):
         raise ValueError(f"{name}: provide 1–9 distinct integers in [{lo}, {hi}]")
 
 
+def scaled_case(trace, offset, scale):
+    """Apply the same permille offset and rounded-up mW multipliers to every policy."""
+    case = trace.copy()
+    case["initial_battery_mj"] += trace["battery_capacity_mj"] * offset // 1000
+    base = replay.action_power_mw(trace)
+    case[replay.POWER_OVERRIDE] = {
+        action: (base[i] * scale + 99) // 100
+        for i, action in enumerate(replay.ACTION_NAMES)
+    }
+    return case
+
+
 def sweep(trace, digest, lib, offsets=DEFAULT_OFFSETS,
           power_pct=DEFAULT_POWER_PCT, max_missed=0):
     replay.validate_trace(trace)
@@ -33,18 +44,11 @@ def sweep(trace, digest, lib, offsets=DEFAULT_OFFSETS,
     _check_axis(power_pct, 1, 500, "incremental power percentages")
     if type(max_missed) is not int or not 0 <= max_missed <= len(trace["jobs"]):
         raise ValueError("max_missed must be between zero and the number of jobs")
-    cap = trace["battery_capacity_mj"]
     floor = trace["battery_reserve_mj"]
-    base = replay.action_power_mw(trace)
     rows = []
     valid = {policy: [] for policy in POLICIES}
     for offset, scale in product(offsets, power_pct):
-        case = copy.copy(trace)
-        case["initial_battery_mj"] = trace["initial_battery_mj"] + cap * offset // 1000
-        case[replay.POWER_OVERRIDE] = {
-            action: (base[i] * scale + 99) // 100
-            for i, action in enumerate(replay.ACTION_NAMES)
-        }
+        case = scaled_case(trace, offset, scale)
         row = {
             "start_offset_permille": offset,
             "incremental_power_percent": scale,
@@ -88,6 +92,7 @@ def sweep(trace, digest, lib, offsets=DEFAULT_OFFSETS,
     return {
         "input_sha256": digest,
         "scenario": trace["scenario"],
+        "battery_limits": replay.battery_limits(trace),
         "scope": "deterministic synthetic what-if grid; no probabilistic or flight inference",
         "axes": {"start_offset_permille": list(offsets), "incremental_power_percent": list(power_pct)},
         "criteria": {"max_missed_jobs": max_missed, "min_reserve_margin_mj": 0,

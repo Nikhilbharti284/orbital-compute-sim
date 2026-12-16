@@ -15,6 +15,7 @@ def test_rebuild_from_git_and_check_receipt(tmp_path):
     manifest = json.loads((ROOT / "evaluation/manifest.json").read_text())
     assert proof["result"] == "reference_match"
     assert proof["frozen_commit"] == manifest["frozen_commit"]
+    assert all(cmd[0] == sys.executable for cmd in proof["reference_commands"][1:])
     for name, expected in manifest["expected_output_sha256"].items():
         assert hashlib.sha256((out / name).read_bytes()).hexdigest() == expected
     assert json.loads((out / "strict.json").read_text())["outcomes"]["neither"] == 5

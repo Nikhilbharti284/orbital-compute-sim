@@ -4,7 +4,7 @@ import ctypes as C
 import hashlib
 import importlib.util
 import json
-from collections import deque
+from typing import NamedTuple
 from pathlib import Path
 import sys
 
@@ -21,6 +21,7 @@ WORK = (100, 88, 86, 50, 0)
 POWER_MW = (4000, 5000, 2800, 2000, 0)
 ACTION_NAMES = ("nominal", "abft", "low_precision", "throttle")
 POWER_OVERRIDE = "incremental_action_power_mw"
+START_GATE_PERMILLE = 200
 MAX_TRACE_BYTES = 256 * 1024
 TRACE_KEYS = {
     "scenario", "slot_s", "battery_capacity_mj", "initial_battery_mj",
@@ -115,97 +116,139 @@ def bind():
     return lib
 
 
-def run(trace, lib=None):
-    """lib=None uses the reactive reference. Both policies share the same plant."""
-    validate_trace(trace)
-    power = action_power_mw(trace)
+def battery_limits(trace):
+    """Report both limits. A floored permille reading must strictly exceed 200."""
+    cap, reserve = trace["battery_capacity_mj"], trace["battery_reserve_mj"]
+    # Round up fractional mJ for the nominal floor. The start test is stricter.
+    floor = (cap * START_GATE_PERMILLE + 999) // 1000
+    return {
+        "battery_reserve_mj": reserve,
+        "start_gate_exclusive_permille": START_GATE_PERMILLE,
+        "minimum_start_charge_mj": (cap * (START_GATE_PERMILLE + 1) + 999) // 1000,
+        "effective_battery_floor_mj": max(reserve, floor),
+        "warnings": (["Reserve below 20%: the C99 start gate still applies to all policies. "
+                      "The configured reserve remains the end-of-slot constraint."]
+                     if reserve < floor else []),
+    }
+
+
+class Slot(NamedTuple):
+    end_s: int
+    temperature: int
+    hot: bool
+    arrivals: tuple
+    solar_mj: int
+    idle_mj: int
+
+
+def slots(trace):
+    """Prescribed external temperature trace. Throttling earns 0 °C cooling credit."""
     dt = trace["slot_s"]
+    hot = False
+    for i, (temperature, sun) in enumerate(zip(trace["temperature_trace_deci_c"], trace["sunlight"])):
+        if temperature >= trace["warn_deci_c"]:
+            hot = True
+        elif temperature <= trace["release_deci_c"]:
+            hot = False
+        arrivals = tuple((n, job["work"]) for n, job in enumerate(trace["jobs"])
+                         if job["arrival_s"] == i * dt)
+        yield Slot((i + 1) * dt, temperature, hot, arrivals,
+                   dt * trace["sun_mw"] if sun else 0, dt * trace["idle_mw"])
+
+
+def action_costs(trace):
+    return tuple(trace["slot_s"] * p for p in action_power_mw(trace))
+
+
+def permitted(trace, slot, battery, cost, action):
+    """The start gate precedes solar input. Reserve is checked after idle and work."""
+    return action == DEFER or (
+        slot.temperature < 850 and (not slot.hot or action == THROTTLE)
+        and battery * 1000 // trace["battery_capacity_mj"] > START_GATE_PERMILLE
+        and battery + slot.solar_mj - slot.idle_mj - cost[action] >= trace["battery_reserve_mj"]
+    )
+
+
+def advance(trace, slot, battery, queue, cost, action):
+    """One shared energy ledger and FIFO step, including deadline-boundary completions."""
+    available = battery + slot.solar_mj
+    served_idle = min(available, slot.idle_mj)
+    remaining = min(trace["battery_capacity_mj"], available - served_idle - cost[action])
+    pending, completed, missed = [], [], []
+    capacity = WORK[action]
+    for index, residual in queue:
+        job = trace["jobs"][index]
+        used = min(capacity, residual)
+        capacity -= used
+        residual -= used
+        if not residual:
+            completed.append(job["id"])
+        elif job["deadline_s"] <= slot.end_s:
+            missed.append(job["id"])
+        else:
+            pending.append((index, residual))
+    return remaining, tuple(pending), completed, missed, served_idle, WORK[action] - capacity
+
+
+def run(trace, lib=None, *, schedule=None):
+    """Replay C99, a fixed offline witness, or (by default) the reactive reference."""
+    validate_trace(trace)
+    cost = action_costs(trace)
     cap, reserve = trace["battery_capacity_mj"], trace["battery_reserve_mj"]
     battery = trace["initial_battery_mj"]
     temperatures = trace["temperature_trace_deci_c"]
-    sunlight = trace["sunlight"]
-    jobs = trace["jobs"]
-    queue = deque()
+    if schedule is not None and (lib is not None or len(schedule) != len(temperatures)):
+        raise ValueError("a fixed schedule requires one action per slot and no C99 policy")
+    queue = ()
     completed, missed = [], []
     delivered = idle_energy = extra_energy = unserved = 0
     minimum = battery
     deferred = reserve_slots = 0
-    hot = False
     if lib:
         ctx, tlm = abi.OtrCtx(), abi.OtrTlm()
         if lib.otr_sched_init(C.byref(ctx)) != 0:
             raise RuntimeError("scheduler init failed")
 
-    for slot, (temperature, sun) in enumerate(zip(temperatures, sunlight)):
-        start = slot * dt
-        for job in jobs:
-            if job["arrival_s"] == start:
-                queue.append((job, job["work"]))
-        available = battery + dt * (trace["sun_mw"] if sun else 0)
-        idle = dt * trace["idle_mw"]
-        below_reserve = available - idle < reserve
-        reserve_slots += below_reserve
-        if temperature >= trace["warn_deci_c"]:
-            hot = True
-        elif temperature <= trace["release_deci_c"]:
-            hot = False
-        # Shared supervisor: no active work above the hard limit or below reserve.
-        # The fixture prescribes temperature; it models no thermal feedback.
-        def permitted(action):
-            return action == DEFER or (
-                temperature < 850 and (not hot or action == THROTTLE)
-                and available - idle - dt * power[action] >= reserve
-                and battery * 1000 // cap > 200
-            )
-
+    for i, slot in enumerate(slots(trace)):
+        queue += slot.arrivals
+        reserve_slots += battery + slot.solar_mj - slot.idle_mj < reserve
         if lib:
-            # Use hold-last environmental drift, not future measured temperatures.
-            drift = 0 if slot == 0 else temperature - temperatures[slot - 1]
+            # Holding +1.8 and +2.2 °C/slot across 20 slots causes the early
+            # tile-a/tile-b deferrals in the fixture. C99 has no battery lookahead.
+            drift = 0 if i == 0 else slot.temperature - temperatures[i - 1]
             inp = abi.make_input(
-                flags=abi.READY | abi.LOW_PREC_OK, temp=500 + temperature,
+                flags=abi.READY | abi.LOW_PREC_OK, temp=500 + slot.temperature,
                 warn=500 + trace["warn_deci_c"], release=500 + trace["release_deci_c"],
                 batt_pct=battery * 1000 // cap, drift=100 + max(-100, min(100, drift)),
                 risk=0, saa=0,
             )
             rc = lib.otr_sched_step(C.byref(ctx), C.byref(inp), C.byref(tlm))
             if rc != 0 or tlm.action >= len(WORK):
-                raise RuntimeError(f"unexpected scheduler result at slot {slot}: {rc}")
-            action = tlm.action if permitted(tlm.action) else DEFER
+                raise RuntimeError(f"unexpected scheduler result at slot {i}: {rc}")
+            action = tlm.action if permitted(trace, slot, battery, cost, tlm.action) else DEFER
+        elif schedule is not None:
+            action = schedule[i]
+            if (type(action) is not int or action not in range(len(WORK))
+                    or (not queue and action != DEFER)
+                    or not permitted(trace, slot, battery, cost, action)):
+                raise ValueError(f"inadmissible scheduled action at slot {i}")
         else:
-            action = next(a for a in (NOMINAL, ABFT, LOW_PREC, THROTTLE, DEFER) if permitted(a))
+            action = next(a for a in range(len(WORK)) if permitted(trace, slot, battery, cost, a))
 
         if not queue:
             action = DEFER
         elif action == DEFER:
             deferred += 1
-        served_idle = min(available, idle)
-        unserved += idle - served_idle
-        idle_energy += served_idle
-        active = dt * power[action]
-        extra_energy += active
-        battery = min(cap, available - served_idle - active)
+        battery, queue, done, lost, idle, work = advance(trace, slot, battery, queue, cost, action)
+        completed.extend(done)
+        missed.extend(lost)
+        delivered += work
+        idle_energy += idle
+        unserved += slot.idle_mj - idle
+        extra_energy += cost[action]
         minimum = min(minimum, battery)
 
-        capacity = WORK[action]
-        while queue and capacity:
-            job, residual = queue.popleft()
-            work = min(residual, capacity)
-            delivered += work
-            capacity -= work
-            if residual == work:
-                completed.append(job["id"])
-            else:
-                queue.appendleft((job, residual - work))
-        # Work ends at the slot boundary. A completion exactly at deadline counts.
-        still_pending = deque()
-        for job, residual in queue:
-            if job["deadline_s"] <= start + dt:
-                missed.append(job["id"])
-            else:
-                still_pending.append((job, residual))
-        queue = still_pending
-
-    if queue or len(completed) + len(missed) != len(jobs):
+    if queue or len(completed) + len(missed) != len(trace["jobs"]):
         raise RuntimeError("job accounting failed")
     return {
         "on_time_jobs": completed, "missed_jobs": missed, "work_quanta": delivered,
@@ -261,13 +304,16 @@ def main():
         parser.error(f"invalid trace: {error}")
     lib = bind()
     report = {
+        "battery_limits": battery_limits(trace),
+        "model_scope": "Prescribed external temperature trace, 0 °C cooling credit for throttling, assumed action power.",
         "scenario": trace["scenario"], "released_work_quanta": sum(j["work"] for j in trace["jobs"]),
         "c99": run(trace, lib), "reactive": run(trace), "quorum": check_quorum(lib),
     }
+    for warning in report["battery_limits"]["warnings"]:
+        print(f"Warning: {warning}", file=sys.stderr)
     if args.trace:
         report["input_sha256"] = digest
         report["incremental_action_power_mw"] = dict(zip((*ACTION_NAMES, "defer"), action_power_mw(trace)))
-        report["model_scope"] = "host-only replay; prescribed temperature and assumed action power"
         report["decision_metrics"] = {
             key: {
                 "deadline_misses": len(report[key]["missed_jobs"]),
