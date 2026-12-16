@@ -1,0 +1,20 @@
+{
+  "scenario": "synthetic civilian Earth-observation image-triage replay",
+  "slot_s": 30,
+  "battery_capacity_mj": 86400000,
+  "initial_battery_mj": 17700000,
+  "battery_reserve_mj": 17280000,
+  "idle_mw": 5000,
+  "sun_mw": 14000,
+  "temperature_trace_deci_c": [650, 668, 690, 710, 725, 722, 712, 705, 697, 689],
+  "sunlight": [true, true, true, true, false, false, false, false, false, false],
+  "warn_deci_c": 720,
+  "release_deci_c": 700,
+  "jobs": [
+    {"id": "tile-a", "arrival_s": 0, "deadline_s": 60, "work": 150},
+    {"id": "tile-b", "arrival_s": 30, "deadline_s": 150, "work": 180},
+    {"id": "tile-c", "arrival_s": 90, "deadline_s": 210, "work": 75},
+    {"id": "tile-d", "arrival_s": 150, "deadline_s": 270, "work": 90},
+    {"id": "tile-e", "arrival_s": 240, "deadline_s": 300, "work": 70}
+  ]
+}

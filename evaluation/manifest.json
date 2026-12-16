@@ -1,0 +1,26 @@
+{
+  "baseline_release_commit": "9d05d6039e2a3cb56baede1547ded3c2b701dd0f",
+  "expected_output_sha256": {
+    "relaxed.json": "8c7e9ce56c4f2a03396b9f45dc647ed063898934960ea23f7e0421c80d9f72c0",
+    "replay.json": "b3d9b899d370790c349c4919b306560336cf2b3441f881a0f98f90216f04bd6a",
+    "strict.json": "4772a0ae9476109a84eeb896da1e0f90af0d4e0319fb74585eca03bf9aa2e3b1"
+  },
+  "frozen_commit": "f90c5b1cbbfa7056da556ffa655a267767054e14",
+  "reference_provenance": "Project-maintainer reference; not independently reproduced",
+  "schema_version": 1,
+  "source_sha256": {
+    "c_flight/Makefile": "c5ccb6f64880dad3b1e7beb040764acf98cfcd1f53dae282bd229a925b5c884a",
+    "c_flight/adapters/hil_actuator_test.cpp": "6412af84b1ef71791e29c53d214d8df5dabdda55653438c2875f4c7966f1899e",
+    "c_flight/adapters/otr_fprime.hpp": "c1c72abca6ee967a4fb858f19527ea133c892b3e5906a86b280b6fd0b9f59c38",
+    "c_flight/golden.csv": "fd545a098c1687f6800bff7380e4be72f6e2813d4f5528b06ad366a950f5fad9",
+    "c_flight/otr_sched.c": "26b17b9a2d633385ef8035b39d8544099b214da2f4b03a57a6a277d0ed33eb71",
+    "c_flight/otr_sched.h": "3f7684e068e5f7e341a0a724c48c4a331fe7f7637cc74916352952e15420c764",
+    "c_flight/otr_wire.c": "274872b995e3c3c42b011618475697d33087485fd5b882037604d1dacf6d960d",
+    "c_flight/otr_wire.h": "272011f547486a4dcb7851845a60a1c9e5b893ce874c88f6103b51f94a134602",
+    "c_flight/replay.py": "6330d820e6d1ab6323be853743afe14ea2a24d173a2e7d534f306b87f99b14b3",
+    "examples/rmit_eo/expected.json": "b3d9b899d370790c349c4919b306560336cf2b3441f881a0f98f90216f04bd6a",
+    "examples/rmit_eo/replay.py": "b3011c1646e045d1ca778a8b02458ba1f4be8a66fdde60571058c33a28ad91da",
+    "examples/rmit_eo/sweep.py": "48daab065c0e504b6ab2a9566e154e57ac617f785091d51f277a488d65c64b86",
+    "examples/rmit_eo/trace.json": "1d80c69a24013bbad0ea0625022c3e6506c0512fdbd002c90da200dfbc64c4fa"
+  }
+}
