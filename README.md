@@ -1,4 +1,4 @@
-# OrbitalCompute-Sim & `libotr_sched` (v1.1.0)
+# OrbitalCompute-Sim & `libotr_sched`
 
 **Reproducible CPU-Only Orbital Thermo-Radiation AI Compute Benchmark & Host-Tested Bounded C99 Scheduler Prototype**
 
@@ -37,6 +37,15 @@ Executed via `PYTHONPATH=src python3 -m otr_sim.benchmark` driving the compiled 
 - **Mass Denominator:** `GFLOP/J/thermal-kg` normalizes by modeled payload electrical energy and declared thermal subsystem mass (5 kg/m² radiator + PCM with 25% enclosure allowance), not whole-spacecraft mass.
 
 ---
+
+## Civilian smallsat evaluation
+
+Try the [five-minute synthetic EO replay](docs/RMIT_EVALUATION.md). It compares
+the host C99 scheduler with a reactive baseline on the same workload and reports
+deadlines, modeled energy and battery reserve. It includes a host-only
+replicated-state fault check. The C++17 rail harness is software-in-the-loop,
+not a hardware test. The historical benchmark above and the v1.1.1 tag are
+unchanged.
 
 ## Quickstart (100% Offline, CPU-Only)
 

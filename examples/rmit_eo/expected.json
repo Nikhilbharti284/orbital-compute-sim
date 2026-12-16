@@ -1,0 +1,45 @@
+{
+  "c99": {
+    "compute_energy_mj": 348000,
+    "deferred_busy_slots": 4,
+    "final_battery_mj": 17532000,
+    "idle_energy_mj": 1500000,
+    "min_battery_mj": 17532000,
+    "missed_jobs": [
+      "tile-a",
+      "tile-b"
+    ],
+    "on_time_jobs": [
+      "tile-c",
+      "tile-d",
+      "tile-e"
+    ],
+    "reserve_pressure_slots": 0,
+    "unserved_idle_energy_mj": 0,
+    "work_quanta": 321
+  },
+  "quorum": {
+    "no_quorum_pairs": 3,
+    "single_bit_cases": 768
+  },
+  "reactive": {
+    "compute_energy_mj": 744000,
+    "deferred_busy_slots": 0,
+    "final_battery_mj": 17136000,
+    "idle_energy_mj": 1500000,
+    "min_battery_mj": 17136000,
+    "missed_jobs": [],
+    "on_time_jobs": [
+      "tile-a",
+      "tile-b",
+      "tile-c",
+      "tile-d",
+      "tile-e"
+    ],
+    "reserve_pressure_slots": 1,
+    "unserved_idle_energy_mj": 0,
+    "work_quanta": 565
+  },
+  "released_work_quanta": 565,
+  "scenario": "synthetic civilian Earth-observation image-triage replay"
+}

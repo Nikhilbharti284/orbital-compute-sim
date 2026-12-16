@@ -1,0 +1,28 @@
+name: Civilian EO replay
+on:
+  pull_request:
+    paths:
+      - "c_flight/**"
+      - "examples/rmit_eo/**"
+      - "tests/**"
+      - "src/**"
+      - "pyproject.toml"
+      - ".github/workflows/eo-replay.yml"
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and check host baselines
+        run: make -B -C c_flight all check cpp-hil
+      - name: Check deterministic EO replay
+        run: python3 examples/rmit_eo/replay.py
+      - name: Run pytest suite
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -e '.[dev]'
+          .venv/bin/python -m pytest -q
