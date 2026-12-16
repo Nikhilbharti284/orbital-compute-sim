@@ -87,6 +87,40 @@ for another orbit or of flight readiness. The stock no-argument replay still
 checks the bundled expected output; a supplied trace is an evaluation, not
 a pass/fail certification.
 
+### Check whether the conclusion survives different assumptions
+
+After building the host library, run the paired what-if grid:
+
+```sh
+python3 examples/rmit_eo/sweep.py > sweep.json
+# For another trace, choose explicit start-charge offsets and power multipliers:
+python3 examples/rmit_eo/sweep.py --trace payload-trace.json \
+  --start-offsets -4 0 10 --power-percent 75 100 125 --max-missed-jobs 0
+```
+
+Offsets are changes in thousandths of *full* battery capacity, not percentages
+of initial charge. The multipliers apply only to incremental compute power;
+idle power, temperatures, sunlight and work are held fixed. Each case records a
+fingerprint, the aggregate outcome for each policy, and which
+constraint failed. Physically invalid input cases are marked **not evaluated**,
+never counted as passing or silently clamped.
+
+On the nine bundled synthetic cases, using **zero missed jobs, no reserve
+crossing, and no unserved idle energy** as the evaluation criteria:
+
+| Starting charge offset | 75% compute power | 100% | 125% |
+|---|---|---|---|
+| −0.4 percentage points | Neither | Neither | Neither |
+| unchanged | Reactive only | Neither | Neither |
+| +1.0 percentage point | Reactive only | Reactive only | Reactive only |
+
+The C99 policy meets all three criteria in **0/9** cases; the reactive policy
+does in **4/9**. At the unchanged-charge / nominal-power point, allowing up to
+two missed jobs makes **only C99** satisfy the relaxed criteria, using the same
+trace and without changing either policy. This is why the lab's actual deadline
+budget matters. These are deliberate sensitivity cases, not probabilities,
+measured uncertainties, or a guarantee outside the sampled grid.
+
 ### What the fixture measures
 
 - A 24 Wh modeled battery, ideal conversion, 5 W always-on idle bus load and

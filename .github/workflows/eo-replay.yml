@@ -21,6 +21,15 @@ jobs:
         run: make -B -C c_flight all check cpp-hil
       - name: Check deterministic EO replay
         run: python3 examples/rmit_eo/replay.py
+      - name: Run the paired sensitivity sweep
+        run: python3 examples/rmit_eo/sweep.py > civilian-eo-sweep.json
+      - name: Upload the synthetic sensitivity report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: civilian-eo-sensitivity
+          path: civilian-eo-sweep.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Run pytest suite
         run: |
           python3 -m venv .venv
