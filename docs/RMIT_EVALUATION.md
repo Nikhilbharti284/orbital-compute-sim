@@ -46,6 +46,14 @@ load is accounted for separately. This is an illustrative trade-off, not a
 general advantage over the baseline. The replay also verifies 768 single-bit
 cases and three two-replica quorum-loss cases in one nominal host state.
 
+## Independent run
+
+A [frozen reproduction kit](REPRODUCTION.md) rebuilds the exact tested commit,
+checks the replay and both sensitivity outputs against SHA-256 references, and
+generates a receipt with toolchain versions and output hashes. It lets an
+external researcher verify the result without changing the scheduler. No
+independent evaluation is implied by providing the kit.
+
 ## 3. Collaborations
 
 This is an independent project. No external collaboration or RMIT validation

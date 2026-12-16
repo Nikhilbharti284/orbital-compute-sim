@@ -4,6 +4,8 @@ on:
     paths:
       - "c_flight/**"
       - "examples/rmit_eo/**"
+      - "evaluation/**"
+      - "docs/REPRODUCTION.md"
       - "tests/**"
       - "src/**"
       - "pyproject.toml"
@@ -17,6 +19,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Build and check host baselines
         run: make -B -C c_flight all check cpp-hil
       - name: Check deterministic EO replay
@@ -28,6 +31,15 @@ jobs:
         with:
           name: civilian-eo-sensitivity
           path: civilian-eo-sweep.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Rebuild the frozen evaluation and generate a receipt
+        run: python3 evaluation/reproduce.py --out "${RUNNER_TEMP}/orbital-reproduction"
+      - name: Upload the frozen reproduction receipt and results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: civilian-eo-reproduction
+          path: ${{ runner.temp }}/orbital-reproduction/
           if-no-files-found: error
           retention-days: 14
       - name: Run pytest suite
