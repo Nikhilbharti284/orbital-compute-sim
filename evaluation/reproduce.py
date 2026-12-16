@@ -28,6 +28,8 @@ def check_hash(data, expected, description):
 
 def run(cmd, cwd):
     env = {**os.environ, "LC_ALL": "C", "PYTHONDONTWRITEBYTECODE": "1", "GIT_NO_LAZY_FETCH": "1"}
+    # The frozen Makefile invokes python3 internally. Prefer this interpreter's bin directory.
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", os.defpath)
     for name in ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEFILES", "PYTHONPATH", "PYTHONHOME"):
         env.pop(name, None)
     proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, timeout=90)
@@ -66,8 +68,8 @@ def reproduce(out, custom=None):
             read_source(path, expected, pin, tmp, REPO)
         build_cmd = ["make", "--no-print-directory", "-B", "-C", "c_flight", "all", "check", "cpp-hil"]
         build = run(build_cmd, tmp)
-        replay = ["python3", "-B", "examples/rmit_eo/replay.py"]
-        sweep = ["python3", "-B", "examples/rmit_eo/sweep.py"]
+        replay = [sys.executable, "-B", "examples/rmit_eo/replay.py"]
+        sweep = [sys.executable, "-B", "examples/rmit_eo/sweep.py"]
         commands = {
             "replay.json": replay,
             "strict.json": sweep,
@@ -80,10 +82,10 @@ def reproduce(out, custom=None):
             # Use the evaluator's validated JSON parser. Do not copy the input into the bundle.
             artifacts["custom.json"] = run([*replay, "--trace", str(custom.resolve())], tmp)
         artifacts["build.log"] = build
-        versions = {
-            name: run([name, "--version"], tmp).decode(errors="replace").splitlines()[0]
-            for name in ("python3", "gcc", "g++", "make", "git")
-        }
+        versions = {"python3": f"Python {platform.python_version()}"}
+        for name in ("gcc", "g++", "make", "git"):
+            version = run([name, "--version"], tmp)
+            versions[name] = version.decode(errors="replace").splitlines()[0]
     report = {
         "schema_version": 1,
         "result": "reference_match",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paired-seed FIFO job-queue benchmark and publication figure generator (v1.1.0).
+"""Paired-seed FIFO job-queue benchmark and publication figure generator.
 
 Audit Fixes implemented:
 1. Real FIFO JobRecord queue: total credited correct on-time FLOPs strictly <= total released FLOPs.
@@ -22,6 +22,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+from . import __version__
 from .baselines import (
     ACTION_POWER_W,
     ACTION_USEFUL_TFLOPS,
@@ -439,7 +440,7 @@ def run_full_benchmark(out_dir: Path | None = None, n_days: float = 7.0) -> dict
         writer.writerows(rows)
 
     summary = {
-        "version": "1.1.0",
+        "version": __version__,
         "n_days": n_days,
         "orbit": ORBIT_LEO_550_INCLINED.name,
         "radiator_m2_per_mw": 1330.0,
@@ -454,7 +455,7 @@ def run_full_benchmark(out_dir: Path | None = None, n_days: float = 7.0) -> dict
 if __name__ == "__main__":
     res = run_full_benchmark(n_days=7.0)
     kp = res["bf16_kernel_profile"]
-    print(f"v1.1.0 Benchmark Complete | Peak RSS (post-plot): {res['peak_rss_mb_after_plots']} MB (<500 MB enforced)")
+    print(f"v{__version__} Benchmark Complete | Peak RSS (post-plot): {res['peak_rss_mb_after_plots']} MB (<500 MB enforced)")
     print(
         f"BF16 Kernel: {kp['abft_detected_count']}/{kp['corrupt_unprotected_count']} corrupt detected "
         f"({kp['abft_detection_rate']*100:.1f}%), clean false alarms: {kp['false_alarm_count']}/{kp['n_clean_controls']}"

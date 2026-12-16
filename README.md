@@ -4,11 +4,21 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![C99 Prototype](https://img.shields.io/badge/C99-Zero--Alloc%20%7C%202--of--3%20CRC32C-blue.svg)](c_flight/otr_sched.c)
-[![Peak RSS](https://img.shields.io/badge/Post--Plot%20RSS-89.8%20MB%20(%3C500%20MB)-brightgreen.svg)](results/benchmark_summary.json)
+[![Peak RSS](https://img.shields.io/badge/Post--Plot%20RSS-89.8%20MB-brightgreen.svg)](results/benchmark_summary.json)
 
 `OrbitalCompute-Sim` pairs a **host-tested, zero-allocation C99 bounded-horizon scheduler prototype (`libotr_sched`)** (with NASA F Prime and NASA cFS interface sketches) with a **CPU-only orbital thermal, solar/battery, synthetic radiation, and BF16 fault-injection benchmark**.
 
-> **Honest Scope & Key Finding (v1.1.0):** After fixing v1.0.0's job-queue accounting and equalizing action sets across comparators, **`otr_sched_c99` and the symmetric reactive separable comparator (`separable_sym`) achieve virtually identical demand-capped efficiency (`0.05758` vs. `0.05759` correct on-time GFLOP / payload J / thermal kg) and identical SLA (`75.9%` on-time, `1,890 s` censored P95)**, while `otr_sched_c99` trims peak modeled HBM temperature by **`1.46 °C`** (`66.49 °C` vs. `67.95 °C`). Both outperform equal-power continuous ABFT (`0.04505`, `79.87 °C`) by **+27.8%** in energy-mass efficiency and `reactive_low_prec` (`0.04775`) by **+20.6%**, at the cost of SAA-blackout deadline misses (`75.9%` vs. `100.0%` for `always_abft_10kw`). We report this trade-off transparently rather than claiming an unqualified win for coupled lookahead.
+The [published v1.1.1 baseline](https://github.com/Nikhilbharti284/orbital-compute-sim/releases/tag/v1.1.1)
+is commit [`9d05d60`](https://github.com/Nikhilbharti284/orbital-compute-sim/commit/9d05d6039e2a3cb56baede1547ded3c2b701dd0f).
+The [civilian EO evaluation](docs/RMIT_EVALUATION.md) was added later on main.
+
+The **89.8 MB** badge rounds `peak_rss_mb_after_plots = 89.84` MB from
+[`results/benchmark_summary.json`](results/benchmark_summary.json). It measures
+host process memory after plotting the archived seven-day benchmark. The
+archived output retains its original producer version. The
+[policy table](results/benchmark_table.csv) reports equal on-time completion
+(75.9%) for C99 and the symmetric reactive comparator, with peak modeled
+HBM temperatures of 66.49 °C and 67.95 °C, respectively.
 
 ---
 
@@ -28,35 +38,38 @@ Executed via `PYTHONPATH=src python3 -m otr_sim.benchmark` driving the compiled 
 | **`otr_sched_c99` (C99 prototype)** | **0.00** | **66.49** | **0** | **75.9** | **57.8** | **1,890.0** | **0.05758** |
 
 ### Explicit Scope & Limitations
-- **Host-tested C99 prototype:** Compiled with `-std=c99 -Os -Wall -Wextra -Werror -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla -fno-common` on x86-64 Linux (`1.50 µs` host mean over 100,000 ticks; `96 B` 2-of-3 CRC-32C context, `288 B` input, `28 B` telemetry). Not flight-qualified; target WCET on GR740/Cortex-R, CBMC/libFuzzer execution, and full F Prime / cFS deployment builds remain open qualification work.
-- **v1.1.0 FDIR & Observability Fixes:**
+- **Host-tested C99 prototype:** Compiled with `-std=c99 -Os -Wall -Wextra -Werror -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla -fno-common` on x86-64 Linux ([`96 B` 2-of-3 CRC-32C context, `288 B` input, `28 B` telemetry](c_flight/otr_sched.h)). Not flight-qualified; target WCET on GR740/Cortex-R, CBMC/libFuzzer execution, and full F Prime / cFS deployment builds remain open qualification work.
+- **Fault management and observability**
   - `REARM` from `SAFE_HOLD`/`SEL_POWER_ISOLATE` now requires a **fresh monotonic `rearm_seq`** plus healthy prerequisites (`READY` asserted, `HEARTBEAT_LOST` clear, `temp <= release`).
   - `SEFI_WARM_REBOOT` uses an **idempotent `reset_pending` latch** so repeated ticks prior to `reset_timeout` do not prematurely consume retry attempts.
   - `otr_input` now observes **PCM melt fraction (`pcm_pct`)** and **battery SoC (`batt_pct`)**, and shares one unified action/work table (`100 / 88 / 86 / 50 / 0`) with Python.
-- **Radiation & Kernel Scope:** `radiation.py` uses a parameterized synthetic geographic hazard field (separate trapped SAA & polar GCR/SEP scaling), not an AP9/AE9 transport run. `faults.py` evaluates BF16-rounded operands/outputs across 200 fault injections (9/9 critical corruptions caught, `0/20` clean-control false alarms) using a column-checksum ABFT + finite/range guard.
+- **Radiation & Kernel Scope:** `radiation.py` uses a parameterized synthetic geographic hazard field (separate trapped SAA & polar GCR/SEP scaling), not an AP9/AE9 transport run. `faults.py` evaluates BF16-rounded operands/outputs across 200 fault injections ([9/9 detected corruptions and 0/20 clean-control false alarms](results/benchmark_summary.json)) using a column-checksum ABFT + finite/range guard.
 - **Mass Denominator:** `GFLOP/J/thermal-kg` normalizes by modeled payload electrical energy and declared thermal subsystem mass (5 kg/m² radiator + PCM with 25% enclosure allowance), not whole-spacecraft mass.
 
 ---
 
 ## Civilian smallsat evaluation
 
-Try the [five-minute synthetic EO replay](docs/RMIT_EVALUATION.md). It compares
-the host C99 scheduler with a reactive baseline on the same workload and reports
-deadlines, modeled energy and battery reserve. It includes a host-only
-replicated-state fault check. The C++17 rail harness is software-in-the-loop,
-not a hardware test. The historical benchmark above and the v1.1.1 tag are
-unchanged.
+The [five-minute synthetic EO replay](docs/RMIT_EVALUATION.md) compares C99,
+a reactive policy and an offline completion bound. Under strict deadline and
+reserve criteria they pass 0, 4 and 5 of nine paired cases, respectively.
+The [reproduction guide](docs/REPRODUCTION.md) separates the current comparison
+from the frozen two-policy reference and explains how to supply a custom trace.
 
-## Quickstart (100% Offline, CPU-Only)
+## Quickstart
+
+Use a full Linux clone with GCC, G++, Make and Python 3.10 or newer.
+Install the test dependencies with `python3 -m pip install -e '.[dev]'`
+in a virtual environment. The EO scripts themselves need only the standard
+library and a rebuilt C core.
 
 ```bash
-# 1. Build strict C99 prototype & verify 24 golden output lines (0 diff)
-make -C c_flight all check
+make -B -C c_flight all check cpp-hil
+python3 -m pytest -q
+python3 examples/rmit_eo/offline_bound.py
+python3 evaluation/reproduce.py --out ../civilian-eo-reproduction
 
-# 2. Run all 8 verification tests (radiator balance, FIFO queue, C99 FDIR, PCM, BF16 controls)
-PYTHONPATH=src pytest -v
-
-# 3. Reproduce the 7-day symmetric benchmark, enforce <500 MB post-plot RSS, and regenerate figures
+# Optional separate seven-day benchmark. Regenerates results and plots.
 PYTHONPATH=src python3 -m otr_sim.benchmark
 ```
 

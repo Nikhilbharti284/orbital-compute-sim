@@ -1,49 +1,62 @@
 name: Civilian EO replay
 on:
+  workflow_call:
   pull_request:
     paths:
       - "c_flight/**"
       - "examples/rmit_eo/**"
       - "evaluation/**"
       - "docs/REPRODUCTION.md"
+      - "docs/RMIT_EVALUATION.md"
       - "tests/**"
       - "src/**"
       - "pyproject.toml"
       - ".github/workflows/eo-replay.yml"
+      - ".github/workflows/unpack.yml"
+
 permissions:
   contents: read
+
 jobs:
   replay:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONHASHSEED: "0"
+      MPLBACKEND: Agg
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Build and check host baselines
-        run: make -B -C c_flight all check cpp-hil
-      - name: Check deterministic EO replay
-        run: python3 examples/rmit_eo/replay.py
-      - name: Run the paired sensitivity sweep
-        run: python3 examples/rmit_eo/sweep.py > civilian-eo-sweep.json
-      - name: Upload the synthetic sensitivity report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Check frozen ancestry and rebuild software-only host tests
+        run: |
+          git merge-base --is-ancestor f90c5b1cbbfa7056da556ffa655a267767054e14 HEAD
+          make -B -C c_flight all check cpp-hil
+      - name: Run current replay, sensitivity sweep and offline bound
+        run: |
+          python3 examples/rmit_eo/replay.py
+          python3 examples/rmit_eo/sweep.py > civilian-eo-sweep.json
+          python3 examples/rmit_eo/offline_bound.py > civilian-eo-bound.json
+      - name: Rebuild the frozen evaluation and run all tests
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python evaluation/reproduce.py --out "${RUNNER_TEMP}/orbital-reproduction"
+          .venv/bin/python -m pip install numpy==2.3.5 matplotlib==3.10.8 pytest==8.4.2
+          .venv/bin/python -m pytest -q
+      - name: Upload current comparisons
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: civilian-eo-sensitivity
-          path: civilian-eo-sweep.json
+          path: |
+            civilian-eo-sweep.json
+            civilian-eo-bound.json
           if-no-files-found: error
           retention-days: 14
-      - name: Rebuild the frozen evaluation and generate a receipt
-        run: python3 evaluation/reproduce.py --out "${RUNNER_TEMP}/orbital-reproduction"
       - name: Upload the frozen reproduction receipt and results
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: civilian-eo-reproduction
           path: ${{ runner.temp }}/orbital-reproduction/
           if-no-files-found: error
           retention-days: 14
-      - name: Run pytest suite
-        run: |
-          python3 -m venv .venv
-          .venv/bin/pip install -e '.[dev]'
-          .venv/bin/python -m pytest -q
