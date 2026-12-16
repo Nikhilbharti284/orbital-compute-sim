@@ -7,6 +7,22 @@ before a finite processing deadline. Compare job completion and energy when
 the payload loses sunlight. The bundled scenario is a synthetic, five-minute
 excerpt, not an orbital model, device measurement or RMIT mission dataset.
 
+### Use it before commissioning a board test
+
+Start with a public or synthetic payload workload, not a flight controller.
+The useful question for an Australian EO lab is: **how many image tiles meet
+their deadline if the lab insists on a battery reserve through a short eclipse
+segment?** For context, [SmartSat CRC's civilian onboard smoke-detection
+work][smoke] had to consider compute limits and transfer constraints. This
+project does not run its classifier, process its imagery, or model its
+hardware. There is no affiliation with that program.
+
+[Basilisk][bsk] is a broader modular simulation environment, and [NASA NOS3][nos]
+models smallsat hardware interfaces for software integration. This replay
+covers a narrower earlier decision: compare two scheduling policies against
+one supplied workload, publish the exact inputs and inspect the lost jobs and
+energy margin. It can complement those tools; it does not replace them.
+
 ## 2. Current stage and validation
 
 Host-tested prototype, with a C99 scheduler and standalone C++17
@@ -44,6 +60,33 @@ a short comparison with assumptions and limitations. Quote scope, turnaround
 and cost in writing after the inputs are agreed. No hardware is needed for
 this stage.
 
+### Replay a lab's input, not just the included example
+
+```sh
+cp examples/rmit_eo/trace.json payload-trace.json
+# Edit the copy; do not put proprietary or export-controlled data in a public PR.
+python3 examples/rmit_eo/replay.py --trace payload-trace.json > evaluation.json
+```
+
+Use 30-second slots, 1–240 matched sunlight/temperature samples, and 1–1200
+jobs with slot-aligned arrivals and deadlines. If permitted, use a short
+de-identified or public job timing summary; the runner takes **no images**.
+Provide timings, work estimates, power in mW, battery/energy limits in mJ,
+and temperature in tenths of a degree Celsius. The observed work-per-action
+mapping would need separate calibration; the core maintains its current fixed
+work/thermal model. Optionally supply `incremental_action_power_mw` as an
+object with integer `nominal`, `abft`, `low_precision`, and `throttle` values.
+These are used in the shared power envelope and energy ledger, not as new
+weights in the C99 planner.
+
+The JSON records the input SHA-256 and, for each policy, deadline misses,
+minimum reserve margin (negative means the reserve was crossed), and idle
+energy shortfall. Discuss these three values together. A positive reserve
+margin says what happened on the supplied trace; it is not proof of safety
+for another orbit or of flight readiness. The stock no-argument replay still
+checks the bundled expected output; a supplied trace is an evaluation, not
+a pass/fail certification.
+
 ### What the fixture measures
 
 - A 24 Wh modeled battery, ideal conversion, 5 W always-on idle bus load and
@@ -74,3 +117,6 @@ NASA/ECSS compliance claim.
 [release]: https://github.com/Nikhilbharti284/orbital-compute-sim/releases/tag/v1.1.1
 [ci]: https://github.com/Nikhilbharti284/orbital-compute-sim/actions/runs/46832623837
 [golden]: ../examples/rmit_eo/expected.json
+[smoke]: https://smartsatcrc.com/research-programs/energy-efficient-on-board-ai-for-early-fire-smoke-detection/
+[bsk]: https://avslab.github.io/basilisk/Learn/bskPrinciples/bskPrinciples-0.html
+[nos]: https://software.nasa.gov/software/GSC-17737-1

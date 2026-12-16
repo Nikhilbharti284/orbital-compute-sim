@@ -11,7 +11,7 @@ spec.loader.exec_module(replay)
 
 def one_slot(work=100, battery=17700000, sun=True):
     return {
-        "slot_s": 30, "battery_capacity_mj": 86400000,
+        "scenario": "one-slot test", "slot_s": 30, "battery_capacity_mj": 86400000,
         "initial_battery_mj": battery, "battery_reserve_mj": 17280000,
         "idle_mw": 5000, "sun_mw": 14000,
         "temperature_trace_deci_c": [430], "sunlight": [sun],
@@ -58,3 +58,62 @@ def test_snapshot_matches_and_does_not_overcredit_work():
 
 def test_context_recovers_any_single_flip_and_withholds_rail_on_quorum_loss():
     assert replay.check_quorum(replay.bind()) == {"single_bit_cases": 768, "no_quorum_pairs": 3}
+
+
+def test_custom_trace_cli_keeps_fixture_immutable_and_reports_margin(tmp_path):
+    import hashlib
+    import subprocess
+    import sys
+
+    source = tmp_path / "researcher-trace.json"
+    case = one_slot()
+    payload = json.dumps(case).encode()
+    source.write_bytes(payload)
+    golden = path.parent / "expected.json"
+    before = golden.read_bytes()
+    cmd = [sys.executable, str(path), "--trace", str(source)]
+    first = subprocess.check_output(cmd)
+    assert first == subprocess.check_output(cmd)
+    report = json.loads(first)
+    assert report["input_sha256"] == hashlib.sha256(payload).hexdigest()
+    for policy in ("c99", "reactive"):
+        assert report["decision_metrics"][policy] == {
+            "deadline_misses": 0, "minimum_reserve_margin_mj": 420000, "idle_energy_shortfall_mj": 0,
+        }
+    assert golden.read_bytes() == before
+
+
+def test_custom_trace_rejects_duplicate_json_keys(tmp_path):
+    import subprocess
+    import sys
+
+    source = tmp_path / "broken.json"
+    source.write_text('{"slot_s": 30, "slot_s": 10}')
+    res = subprocess.run([sys.executable, str(path), "--trace", str(source)], capture_output=True)
+    assert res.returncode == 2 and res.stdout == b"" and b"duplicate JSON key" in res.stderr
+
+
+def test_invalid_trace_rejects_bad_units_shape_and_job_time():
+    import pytest
+
+    for key, value in (
+        ("idle_mw", -1), ("sunlight", [1]), ("temperature_trace_deci_c", [1300]),
+        ("slot_s", 10), ("battery_capacity_mj", False), ("release_deci_c", "700"),
+        ("jobs", [{"id": "late", "arrival_s": 0, "deadline_s": 60, "work": 100}]),
+    ):
+        case = one_slot()
+        case[key] = value
+        with pytest.raises(ValueError):
+            replay.validate_trace(case)
+
+
+def test_optional_payload_power_values_drive_both_energy_ledgers():
+    case = one_slot()
+    case["incremental_action_power_mw"] = {
+        "nominal": 8000, "abft": 9000, "low_precision": 5000, "throttle": 3000,
+    }
+    for lib in (None, replay.bind()):
+        result = replay.run(case, lib)
+        assert result["on_time_jobs"] == ["tile"]
+        assert result["compute_energy_mj"] == 8000 * 30
+        assert result["final_battery_mj"] == 17700000 + (14000 - 5000 - 8000) * 30
